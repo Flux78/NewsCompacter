@@ -15,6 +15,7 @@ export default function Dashboard(): JSX.Element {
   const [topics, setTopics] = useState<Topic[]>([])
   const [topicGroups, setTopicGroups] = useState<TopicGroup[]>([])
   const [tagPrefs, setTagPrefs] = useState<TagPref[]>([])
+  const [newsLoadError, setNewsLoadError] = useState('')
   const [fetching, setFetching] = useState(false)
   const [enriching, setEnriching] = useState(false)
   const [fetchMsg, setFetchMsg] = useState('')
@@ -63,14 +64,25 @@ export default function Dashboard(): JSX.Element {
   }, [sortedGroups, importantTopics, entries, itemMatchesTopic])
 
   const { loading, reload } = useLoadOnMount(async () => {
+    const newsPromise = api.news.list()
+      .then((items) => ({ items, error: '' }))
+      .catch((error: unknown) => ({
+        items: null as NewsItem[] | null,
+        error: error instanceof Error ? error.message : 'Unbekannter Fehler',
+      }))
     const [items, t, prefs, llm, tg] = await Promise.all([
-      api.news.list().catch(() => [] as NewsItem[]),
+      newsPromise,
       api.topics.list().catch(() => [] as Topic[]),
       api.tagPrefs.list().catch(() => [] as TagPref[]),
       api.llmConfig.get().catch(() => null),
       api.topicGroups.list().catch(() => [] as TopicGroup[]),
     ])
-    setAllNews(items)
+    if (items.error) {
+      setNewsLoadError(items.error)
+    } else {
+      setAllNews(items.items ?? [])
+      setNewsLoadError('')
+    }
     setTopics(t)
     setTagPrefs(prefs)
     setLlmConfig(llm)
@@ -121,7 +133,16 @@ export default function Dashboard(): JSX.Element {
     setFetchMsg('')
     try {
       const res = await api.fetch.enrich()
-      setFetchMsg(res.enriched > 0 ? `${res.enriched} Nachrichten getaggt` : 'Keine Nachrichten zu taggen')
+      if (res.attempted === 0) {
+        setFetchMsg('Keine Nachrichten mit fehlenden oder unvollständigen Tags gefunden.')
+      } else if (res.enriched === res.attempted) {
+        setFetchMsg(`${res.enriched} Nachrichten ausreichend getaggt.`)
+      } else {
+        setFetchMsg(
+          `Bei ${res.enriched} von ${res.attempted} Nachrichten konnten ausreichend Tags erzeugt werden. ` +
+          'Fehlende Tags können erneut versucht werden; LLM-Konfiguration und Serverprotokoll prüfen.',
+        )
+      }
       await reload()
     } catch (e: unknown) {
       const msg = e instanceof Error && e.message && !e.message.startsWith('<!DOCTYPE')
@@ -221,10 +242,18 @@ export default function Dashboard(): JSX.Element {
         )}
 
         {fetchMsg && <p style={{ fontSize: '0.85rem', marginBottom: '0.75rem' }}>{fetchMsg}</p>}
+        {newsLoadError && (
+          <div role="alert" className="empty-state">
+            <p>Nachrichten konnten nicht geladen werden: {newsLoadError}</p>
+            <button className="btn btn-outline" onClick={() => void reload()}>
+              Erneut versuchen
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <LoadingState />
-        ) : entries.length === 0 ? (
+        ) : newsLoadError && allNews.length === 0 ? null : entries.length === 0 ? (
           <div className="empty-state">
             <p>{keywordFilter ? 'Keine Nachrichten mit diesen Schlagworten.' : ageFilter ? 'Keine Nachrichten für diesen Zeitraum.' : 'Keine Nachrichten vorhanden.'}</p>
             {!keywordFilter && !ageFilter && (

@@ -8,7 +8,7 @@ import LlmConfig from './pages/LlmConfig'
 import SourceManager from './pages/SourceManager'
 
 const POLL_INTERVAL_MS = 5000
-const APP_VERSION = 'v0.2'
+const APP_VERSION = 'v0.4'
 
 export default function App() {
   const { theme, toggle } = useTheme()

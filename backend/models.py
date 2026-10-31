@@ -50,6 +50,15 @@ class News(Base):
     tags = relationship("NewsTag", backref="news", cascade="all, delete-orphan")
 
 
+class NewsFingerprintAlias(Base):
+    """Alternate article-title fingerprints retained after semantic merges."""
+
+    __tablename__ = "news_fingerprint_aliases"
+
+    fingerprint = Column(String(64), primary_key=True)
+    news_id = Column(Integer, ForeignKey("news.id"), nullable=False, index=True)
+
+
 class NewsTag(Base):
     __tablename__ = "news_tags"
 

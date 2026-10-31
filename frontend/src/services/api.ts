@@ -5,7 +5,20 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) {
+    const body = await res.text()
+    let message = body || `${res.status} ${res.statusText}`
+    try {
+      const parsed: unknown = JSON.parse(body)
+      if (parsed && typeof parsed === 'object' && 'detail' in parsed) {
+        const detail = (parsed as { detail: unknown }).detail
+        message = typeof detail === 'string' ? detail : JSON.stringify(detail)
+      }
+    } catch {
+      // Keep the raw response when it is not JSON.
+    }
+    throw new Error(message)
+  }
   return res.json()
 }
 
@@ -159,7 +172,7 @@ export const api = {
 
   fetch: {
     now: () => request<{ fetched: number; enriched: number }>('/fetch/now', { method: 'POST' }),
-    enrich: () => request<{ enriched: number }>('/fetch/enrich', { method: 'POST' }),
+    enrich: () => request<{ enriched: number; attempted: number }>('/fetch/enrich', { method: 'POST' }),
     enrichStatus: () => request<{ enriching: boolean; fetching: boolean }>('/fetch/enrich-status'),
     getInterval: () => request<{ minutes: number | null }>('/fetch/interval'),
     setInterval: (minutes: number | null) =>
