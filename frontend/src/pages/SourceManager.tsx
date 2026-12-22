@@ -75,8 +75,8 @@ export default function SourceManager(): JSX.Element {
             placeholder="RSS-URL"
           />
         </div>
-        <div className="form-row" style={{ alignItems: 'end' }}>
-          <select value={newType} onChange={(e) => setNewType(e.target.value)} style={{ marginBottom: 0 }}>
+        <div className="form-row source-form-row-end">
+          <select value={newType} onChange={(e) => setNewType(e.target.value)} className="source-type-select">
             <option value="rss">RSS</option>
             <option value="google_news">Google News (pro Thema)</option>
           </select>
@@ -84,7 +84,7 @@ export default function SourceManager(): JSX.Element {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
+      <div className="source-actions">
         <SpinnerButton className="btn btn-outline btn-sm" onClick={handleSuggest} loading={suggestLoading}>
           Intelligente Vorschläge (LLM)
         </SpinnerButton>
@@ -94,13 +94,13 @@ export default function SourceManager(): JSX.Element {
       </div>
 
       {suggestions && suggestions.length > 0 && (
-        <div className="card" style={{ marginBottom: '0.75rem' }}>
-          <h3 style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}>Vorgeschlagene Quellen</h3>
+        <div className="card source-suggest-card">
+          <h3 className="source-suggest-title">Vorgeschlagene Quellen</h3>
           {suggestions.map((s) => (
-            <div key={s.url} className="topic-row" style={{ fontSize: '0.85rem' }}>
-              <span style={{ flex: 1, fontWeight: 600 }}>{s.name}</span>
-              <span style={{ flex: 2, color: 'var(--text-secondary)', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.url}</span>
-              <span className="tag" style={{ margin: 0 }}>{s.sourceType}</span>
+            <div key={s.url} className="topic-row source-suggest-row">
+              <span className="source-suggest-name">{s.name}</span>
+              <span className="source-suggest-url">{s.url}</span>
+              <span className="tag source-tag">{s.sourceType}</span>
               <button className="btn btn-sm" onClick={() => addSuggestion(s)}>+</button>
             </div>
           ))}
@@ -115,8 +115,8 @@ export default function SourceManager(): JSX.Element {
             <div key={src.id} className="topic-row">
               <span className={`topic-dot ${src.enabled ? 'dot-imp' : 'dot-unimp'}`} />
               <span className="topic-name">{src.name}</span>
-              <span className="tag" style={{ margin: 0, fontSize: '0.7rem' }}>{src.sourceType}</span>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span className="tag source-tag">{src.sourceType}</span>
+              <span className="source-url">
                 {src.url}
               </span>
               <button className="btn btn-sm btn-outline" onClick={() => handleToggle(src)}>

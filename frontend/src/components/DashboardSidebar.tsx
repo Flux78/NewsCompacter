@@ -32,7 +32,7 @@ export default function DashboardSidebar({
     <aside className="dash-sidebar">
       <h3>Kapitel</h3>
       <ul>
-        {entries.map(([group]) => {
+        {entries.map(([group, items]) => {
           const topics = groupTopicMap.get(group)
           return (
             <li key={group}>
@@ -40,8 +40,7 @@ export default function DashboardSidebar({
                 className={`dash-sidebar-link${activeGroup === group && !activeTopic ? ' active' : ''}`}
                 onClick={() => onScrollToGroup(group)}
               >
-                {group === otherGroup ? 'Allgemein' : group}
-                {topics ? ` (${topics.reduce((sum, t) => sum + (topicNewsCounts.get(t) ?? 0), 0)})` : ''}
+                {group === otherGroup ? 'Allgemein' : group} ({items.length})
               </button>
               {topics && (
                 <ul className="dash-sidebar-sublist">

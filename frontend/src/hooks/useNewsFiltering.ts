@@ -14,13 +14,19 @@ export function useNewsFiltering(
   ageFilter: string | null,
   keywordFilter: string,
   keywordMode: 'AND' | 'OR',
+  savedOnly = false,
 ) {
+  const savedFiltered = useMemo(
+    () => (savedOnly ? allNews.filter((item) => item.isSaved) : allNews),
+    [allNews, savedOnly],
+  )
+
   const ageFiltered = useMemo(() => {
-    if (!ageFilter) return allNews
+    if (!ageFilter) return savedFiltered
     const nowMs = Date.now()
     const maxDays = Number(ageFilter)
-    return allNews.filter((item) => computeItemAge(item, nowMs) <= maxDays)
-  }, [allNews, ageFilter])
+    return savedFiltered.filter((item) => computeItemAge(item, nowMs) <= maxDays)
+  }, [savedFiltered, ageFilter])
 
   const filtered = useMemo(() => {
     if (!keywordFilter) return ageFiltered
