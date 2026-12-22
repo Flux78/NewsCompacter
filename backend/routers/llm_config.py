@@ -1,7 +1,9 @@
 import logging
-from urllib.parse import urljoin
+import ipaddress
+import socket
+from urllib.parse import urljoin, urlparse
 import httpx
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, computed_field
@@ -54,7 +56,7 @@ async def get_config(db: AsyncSession = Depends(get_db)):
         db.add(config)
         await db.commit()
         await db.refresh(config)
-    _migrate_key_if_needed(db, config)
+    await _migrate_key_if_needed(db, config)
     return _masked_response(config)
 
 
@@ -98,21 +100,52 @@ async def _migrate_key_if_needed(db: AsyncSession, config: LlmConfig) -> None:
         await db.refresh(config)
 
 
+def _is_safe_provider_url(raw_url: str, saved_base_url: str = "") -> bool:
+    parsed = urlparse(raw_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    # Allow the user's already-configured provider URL (e.g. local Ollama/LM Studio)
+    if saved_base_url and _normalized_base_url(raw_url) == _normalized_base_url(saved_base_url):
+        return True
+    try:
+        for info in socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+                return False
+    except OSError:
+        return False
+    return True
+
+
+def _normalized_base_url(url: str) -> str:
+    return url.strip().rstrip("/").lower()
+
+
 @router.get("/models")
 async def list_models(
     base_url: str = Query(..., description="Provider base URL"),
     api_key: str = Query("", description="Optional: use this API key instead of the stored one"),
     db: AsyncSession = Depends(get_db),
 ):
+    result = await db.execute(select(LlmConfig))
+    config = result.scalar_one_or_none()
+    saved_base_url = (config.base_url or "") if config else ""
+
+    if not _is_safe_provider_url(base_url, saved_base_url):
+        raise HTTPException(status_code=400, detail="Ungültige oder nicht erlaubte Provider-URL")
+
     raw_key = api_key.strip() if api_key else ""
     if raw_key:
         resolved_key = raw_key
     else:
-        result = await db.execute(select(LlmConfig))
-        config = result.scalar_one_or_none()
         if not config or not config.api_key:
             return {"models": []}
+        # Never forward the stored API key to a different base_url.
+        if _normalized_base_url(base_url) != _normalized_base_url(saved_base_url):
+            return {"models": []}
         resolved_key = decrypt(config.api_key)
+        if not resolved_key:
+            return {"models": []}
 
     try:
         headers = {

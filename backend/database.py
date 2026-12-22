@@ -39,6 +39,13 @@ MIGRATIONS: dict[int, list[str]] = {
         "ALTER TABLE news ADD COLUMN is_saved BOOLEAN DEFAULT 0",
         "ALTER TABLE topics ADD COLUMN group_id INTEGER REFERENCES topic_groups(id)",
     ],
+    2: [
+        "CREATE TABLE IF NOT EXISTS news_fingerprint_aliases ("
+        "fingerprint VARCHAR(64) PRIMARY KEY, "
+        "news_id INTEGER NOT NULL REFERENCES news(id)"
+        ")",
+        "CREATE INDEX IF NOT EXISTS ix_news_fingerprint_aliases_news_id ON news_fingerprint_aliases(news_id)",
+    ],
 }
 
 
@@ -73,4 +80,5 @@ async def init_db():
     await _migrate()
     async with engine.connect() as conn:
         await conn.execute(text("PRAGMA journal_mode=WAL"))
+        await conn.execute(text("PRAGMA foreign_keys=ON"))
         await conn.commit()

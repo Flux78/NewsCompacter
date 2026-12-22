@@ -103,7 +103,6 @@ sudo systemctl status newscompacter   # Prüfen
 
 ```bash
 cd /opt/NewsCompacter/backend
-rm -f newscompacter.db
 nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 &
 ```
 

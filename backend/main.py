@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from database import init_db, async_session
-from services.scheduler import start_scheduler
+from services.scheduler import start_scheduler, scheduler
+from services.utils import close_http_client
 from services.auth import AuthMiddleware
 from routers.sources import _ensure_default_sources
 from routers.topics import _ensure_default_topics
@@ -20,7 +22,12 @@ async def lifespan(app: FastAPI):
         await _ensure_default_sources(db)
         await _ensure_default_topics(db)
     await start_scheduler(async_session)
-    yield
+    try:
+        yield
+    finally:
+        if scheduler.running:
+            scheduler.shutdown(wait=False)
+        await close_http_client()
 
 
 app = FastAPI(title="NewsCompacter", lifespan=lifespan)
@@ -49,4 +56,15 @@ app.include_router(topic_groups.router)
 
 frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if frontend_dist.exists():
-    app.mount("/", StaticFiles(directory=str(frontend_dist), html=True), name="frontend")
+    assets_dir = frontend_dist / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (frontend_dist / full_path).resolve()
+        if full_path and candidate.is_file() and frontend_dist.resolve() in candidate.parents:
+            return FileResponse(str(candidate))
+        return FileResponse(str(frontend_dist / "index.html"))

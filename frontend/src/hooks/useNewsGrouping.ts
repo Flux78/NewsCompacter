@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { NewsItem, Topic, TopicGroup, TagPref } from '../services/api'
 
-const OTHER_GROUP = 'other'
+export const OTHER_GROUP = 'other'
 
 export function groupId(name: string) {
   return 'group-' + name.toLowerCase().replace(/\s+/g, '-')
@@ -49,7 +49,8 @@ export function useNewsGrouping(
 
   function itemMatchesTopic(item: NewsItem, topicLower: string): boolean {
     const escaped = topicLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const pattern = new RegExp('\\b' + escaped + '\\b')
+    // Unicode-aware word boundaries so German umlauts (ä, ö, ü, ß) match reliably.
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u')
     if (item.tags.some((t) => pattern.test(t.toLowerCase()))) return true
     if (pattern.test(item.title.toLowerCase())) return true
     if (pattern.test((item.summary ?? '').toLowerCase())) return true

@@ -33,11 +33,15 @@ def encrypt(plaintext: str) -> str:
 def decrypt(ciphertext: str) -> str:
     if not ciphertext:
         return ""
+    if not is_encrypted(ciphertext):
+        # Legacy plaintext API key before migration
+        return ciphertext
     f = Fernet(_load_or_create_key())
     try:
         return f.decrypt(ciphertext.encode()).decode()
     except Exception:
-        return ciphertext
+        logger.error("Failed to decrypt stored value — check NC_ENCRYPTION_KEY / .encryption_key")
+        return ""
 
 
 def is_encrypted(value: str) -> bool:

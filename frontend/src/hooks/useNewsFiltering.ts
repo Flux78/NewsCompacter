@@ -1,7 +1,13 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import type { NewsItem } from '../services/api'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
+
+function computeItemAge(item: NewsItem, nowMs: number): number {
+  const date = item.publishedAt ?? item.fetchedAt
+  if (!date) return Infinity
+  return (nowMs - new Date(date).getTime()) / MS_PER_DAY
+}
 
 export function useNewsFiltering(
   allNews: NewsItem[],
@@ -9,19 +15,12 @@ export function useNewsFiltering(
   keywordFilter: string,
   keywordMode: 'AND' | 'OR',
 ) {
-  const nowRef = useRef(Date.now())
-
-  function itemAge(item: NewsItem): number {
-    const date = item.publishedAt ?? item.fetchedAt
-    if (!date) return Infinity
-    const diff = nowRef.current - new Date(date).getTime()
-    return diff / MS_PER_DAY
-  }
-
-  const ageFiltered = useMemo(
-    () => (ageFilter ? allNews.filter((item) => itemAge(item) <= Number(ageFilter)) : allNews),
-    [allNews, ageFilter],
-  )
+  const ageFiltered = useMemo(() => {
+    if (!ageFilter) return allNews
+    const nowMs = Date.now()
+    const maxDays = Number(ageFilter)
+    return allNews.filter((item) => computeItemAge(item, nowMs) <= maxDays)
+  }, [allNews, ageFilter])
 
   const filtered = useMemo(() => {
     if (!keywordFilter) return ageFiltered
@@ -34,6 +33,8 @@ export function useNewsFiltering(
         : keywords.some((k) => searchText.includes(k))
     })
   }, [ageFiltered, keywordFilter, keywordMode])
+
+  const itemAge = (item: NewsItem) => computeItemAge(item, Date.now())
 
   return { filtered, itemAge }
 }

@@ -29,5 +29,4 @@ echo "=== Start ==="
 echo "URL: http://$(hostname -I | awk '{print $1}'):8000"
 echo "Drücke Ctrl+C zum Beenden"
 cd "$ROOT/backend"
-rm -f newscompacter.db
 python3 -m uvicorn main:app --host 0.0.0.0 --port 8000

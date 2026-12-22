@@ -31,6 +31,8 @@ router = APIRouter(prefix="/api/news", tags=["news"])
 @router.get("")
 async def list_news(
     topic_id: int | None = Query(None),
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     query = (
@@ -40,6 +42,10 @@ async def list_news(
     )
     if topic_id is not None:
         query = query.where(News.topic_id == topic_id)
+    if offset:
+        query = query.offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
 
     result = await db.execute(query)
     return [_serialize(item) for item in result.scalars().all()]
@@ -51,7 +57,12 @@ class SaveUpdate(BaseModel):
 
 @router.patch("/{news_id}")
 async def update_news(news_id: int, body: SaveUpdate, db: AsyncSession = Depends(get_db)):
-    item = await db.get(News, news_id)
+    result = await db.execute(
+        select(News)
+        .where(News.id == news_id)
+        .options(selectinload(News.tags), selectinload(News.topic))
+    )
+    item = result.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="News not found")
     item.is_saved = body.is_saved

@@ -96,7 +96,7 @@ export default function SourceManager(): JSX.Element {
       {suggestions && suggestions.length > 0 && (
         <div className="card" style={{ marginBottom: '0.75rem' }}>
           <h3 style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}>Vorgeschlagene Quellen</h3>
-          {suggestions.map((s, i) => (
+          {suggestions.map((s) => (
             <div key={s.url} className="topic-row" style={{ fontSize: '0.85rem' }}>
               <span style={{ flex: 1, fontWeight: 600 }}>{s.name}</span>
               <span style={{ flex: 2, color: 'var(--text-secondary)', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.url}</span>

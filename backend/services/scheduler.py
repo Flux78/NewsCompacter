@@ -19,19 +19,30 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 async def _run_fetch_job(session_factory: async_sessionmaker[AsyncSession]) -> None:
-    async with session_factory() as db:
-        config = await get_settings(db)
-        if config.fetch_interval_minutes:
+    if status.fetch_lock.locked():
+        return
+    async with status.fetch_lock:
+        async with session_factory() as db:
+            config = await get_settings(db)
+            if not config.fetch_interval_minutes:
+                return
             result = await db.execute(select(NewsSource).where(NewsSource.enabled == True))
             sources = [s.to_dict() for s in result.scalars().all()]
-            news = await fetch_all_news(db, sources=sources)
-            await cleanup_old_news(db)
-            await status.set_enriching(True)
+            if not sources:
+                return
+            await status.set_fetching(True)
             try:
-                if news:
-                    await enrich_news_with_llm(db, news)
+                news = await fetch_all_news(db, sources=sources)
+                await cleanup_old_news(db)
             finally:
-                await status.set_enriching(False)
+                await status.set_fetching(False)
+
+            if news:
+                await status.set_enriching(True)
+                try:
+                    await enrich_news_with_llm(db, news)
+                finally:
+                    await status.set_enriching(False)
 
 
 def _schedule_fetch_job(minutes: int, session_factory: async_sessionmaker[AsyncSession]) -> None:

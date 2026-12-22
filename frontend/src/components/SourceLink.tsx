@@ -12,11 +12,20 @@ function shorten(url: string, source: string): string {
   }
 }
 
+function safeHref(url: string): string {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? url : '#'
+  } catch {
+    return '#'
+  }
+}
+
 export default function SourceLink({ source, url }: SourceLinkProps) {
   return (
     <a
       className="source-link"
-      href={url}
+      href={safeHref(url)}
       target="_blank"
       rel="noopener noreferrer"
       title={url}

@@ -5,12 +5,13 @@ import logging
 from datetime import timezone
 import re
 from typing import List
+from urllib.parse import quote_plus
 import feedparser
 import httpx
 from sqlalchemy import select, delete, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import News, NewsFingerprintAlias, NewsSource, Topic
+from models import News, NewsFingerprintAlias, NewsSource, NewsTag, Topic
 from services.utils import merge_sources, merge_urls, get_http_client
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ FETCH_ARTICLE_TIMEOUT = 10
 MAX_ARTICLE_LENGTH = 2000
 MAX_RSS_ENTRIES = 20
 MAX_GOOGLE_NEWS_ENTRIES = 10
+MAX_CONCURRENT_FETCHES = 6
 USER_AGENT = "Mozilla/5.0"
 MIN_CONTENT_LENGTH = 80
 GOOGLE_NEWS_RSS = "https://news.google.com/rss/search?q={query}&hl=de&gl=DE&ceid=DE:de"
@@ -125,7 +127,7 @@ async def fetch_rss(url: str, source_name: str) -> List[dict]:
 
 
 async def fetch_google_news(query: str) -> List[dict]:
-    url = GOOGLE_NEWS_RSS.format(query=query)
+    url = GOOGLE_NEWS_RSS.format(query=quote_plus(query))
     for attempt in range(2):
         try:
             client = get_http_client()
@@ -169,26 +171,44 @@ async def fetch_all_news(db: AsyncSession, sources: list[dict] | None = None) ->
         )
         sources = [s.to_dict() for s in result.scalars().all()]
 
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_FETCHES)
+
+    async def _run_rss(url: str, name: str) -> tuple[bool, List[dict]]:
+        async with semaphore:
+            try:
+                return True, await fetch_rss(url, name)
+            except NewsFetchError as e:
+                logger.warning("News source %s failed: %s", name, e)
+                return False, []
+
+    async def _run_google_news(topic: str) -> tuple[bool, List[dict]]:
+        async with semaphore:
+            try:
+                return True, await fetch_google_news(topic)
+            except NewsFetchError as e:
+                logger.warning("Google News query %r failed: %s", topic, e)
+                return False, []
+
+    tasks = []
+    topic_names: list[str] | None = None
     for src in sources:
         if src["source_type"] == "rss":
-            fetch_attempts += 1
-            try:
-                articles = await fetch_rss(src["url"], src["name"])
-                all_articles.extend(articles)
-            except NewsFetchError as e:
-                fetch_failures += 1
-                logger.warning("News source %s failed: %s", src["name"], e)
+            tasks.append(_run_rss(src["url"], src["name"]))
         elif src["source_type"] == "google_news":
-            topics_result = await db.execute(select(Topic.name))
-            topic_names = [row[0] for row in topics_result]
+            if topic_names is None:
+                topics_result = await db.execute(select(Topic.name))
+                topic_names = [row[0] for row in topics_result]
             for topic in topic_names:
-                fetch_attempts += 1
-                try:
-                    articles = await fetch_google_news(topic)
-                    all_articles.extend(articles)
-                except NewsFetchError as e:
-                    fetch_failures += 1
-                    logger.warning("Google News query %r failed: %s", topic, e)
+                tasks.append(_run_google_news(topic))
+
+    fetch_attempts = len(tasks)
+    if tasks:
+        results = await asyncio.gather(*tasks)
+        for ok, articles in results:
+            if ok:
+                all_articles.extend(articles)
+            else:
+                fetch_failures += 1
 
     if fetch_attempts > 0 and fetch_failures == fetch_attempts:
         raise NewsFetchError("All configured news feed requests failed")
@@ -201,18 +221,22 @@ async def fetch_all_news(db: AsyncSession, sources: list[dict] | None = None) ->
         if a.get("published_at") is None or a["published_at"] >= cutoff
     ]
 
+    candidate_fps = {_fingerprint(a) for a in all_articles}
     existing_map: dict[str, News] = {}
-    result = await db.execute(select(News))
-    existing_news = result.scalars().all()
-    existing_by_id = {item.id: item for item in existing_news}
-    for item in existing_news:
-        existing_map[item.fingerprint] = item
+    if candidate_fps:
+        result = await db.execute(select(News).where(News.fingerprint.in_(candidate_fps)))
+        for item in result.scalars().all():
+            existing_map[item.fingerprint] = item
 
-    alias_result = await db.execute(select(NewsFingerprintAlias.fingerprint, NewsFingerprintAlias.news_id))
-    for fingerprint, news_id in alias_result:
-        canonical = existing_by_id.get(news_id)
-        if canonical:
-            existing_map.setdefault(fingerprint, canonical)
+        missing_fps = candidate_fps - set(existing_map.keys())
+        if missing_fps:
+            alias_result = await db.execute(
+                select(NewsFingerprintAlias.fingerprint, News)
+                .join(News, News.id == NewsFingerprintAlias.news_id)
+                .where(NewsFingerprintAlias.fingerprint.in_(missing_fps))
+            )
+            for fingerprint, canonical in alias_result:
+                existing_map.setdefault(fingerprint, canonical)
 
     touched: List[News] = []
     seen_fps: set[str] = set()
@@ -263,9 +287,12 @@ async def cleanup_old_news(db: AsyncSession):
         ),
     )
     expired_ids = select(News.id).where(expired_condition)
+    tag_result = await db.execute(
+        delete(NewsTag).where(NewsTag.news_id.in_(expired_ids))
+    )
     alias_result = await db.execute(
         delete(NewsFingerprintAlias).where(NewsFingerprintAlias.news_id.in_(expired_ids))
     )
     result = await db.execute(delete(News).where(expired_condition))
-    if result.rowcount or alias_result.rowcount:
+    if result.rowcount or alias_result.rowcount or tag_result.rowcount:
         await db.commit()

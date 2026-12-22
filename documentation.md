@@ -67,7 +67,6 @@ flowchart TB
 | DELETE | `/api/sources/{id}` | Quelle löschen |
 | GET | `/api/sources/suggest` | LLM-basierte Quellen-Vorschläge |
 | GET | `/api/fetch/enrich-status` | Status von Fetch/Enrich (Polling) |
-| GET | `/api/sources/suggest` | LLM-Quellen-Vorschläge |
 | GET | `/api/settings/language` | Aktuelle Sprache abrufen |
 | PUT | `/api/settings/language` | Sprache setzen (DEU/ENG/ORIG) |
 
@@ -78,6 +77,7 @@ flowchart TB
 | `topics` | Themengebiete (Name, is_important, group_id) – Defaults werden beim ersten Start angelegt |
 | `topic_groups` | Themengruppen (name, display_order) – fassen mehrere Topics zu einem Dashboard-Kapitel zusammen |
 | `news` | Nachrichten (Titel, Quelle[n], URLs, Content, Summary, image_url, Fingerprint) |
+| `news_fingerprint_aliases` | Alternative Titel-Fingerprints nach semantischen Dubletten-Merges (news_id) |
 | `news_tags` | Vom LLM generierte Tags (news_id, tag_name) |
 | `tag_preferences` | Benutzer-Feedback zu Tags (relevant/irrelevant) |
 | `news_sources` | Konfigurierte RSS/News-Quellen (Name, URL, Typ, enabled) |
