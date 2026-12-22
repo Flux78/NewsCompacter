@@ -4,6 +4,7 @@ import ModelSelect, { OPENROUTER_MODELS, DEEPSEEK_MODELS, ALL_MODELS, type Model
 import { useLoadOnMount } from '../useLoadOnMount'
 import SpinnerButton from '../components/SpinnerButton'
 import LoadingState from '../components/LoadingState'
+import { showToast } from '../components/Toast'
 
 const INTERVALS: { value: number; label: string }[] = [
   { value: 60, label: 'Stündlich' },
@@ -68,7 +69,6 @@ export default function LlmConfig(): JSX.Element {
   const [presetId, setPresetId] = useState('openrouter')
   const [keyDirty, setKeyDirty] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
   const [intervalVal, setIntervalVal] = useState<number | null>(null)
 
   const { loading } = useLoadOnMount(async () => {
@@ -143,7 +143,6 @@ export default function LlmConfig(): JSX.Element {
 
   const handleSave = async () => {
     setSaving(true)
-    setMessage('')
     try {
       const payload: Partial<LlmConfigType> & { clearApiKey?: boolean } = { ...config }
       if (!keyDirty) {
@@ -152,23 +151,22 @@ export default function LlmConfig(): JSX.Element {
       await api.llmConfig.update(payload as LlmConfigType & { clearApiKey?: boolean })
       setKeyDirty(false)
       setConfig((c) => ({ ...c, apiKey: '', hasApiKey: !payload.clearApiKey && (c.hasApiKey || keyDirty) }))
-      setMessage('Gespeichert')
+      showToast('LLM-Konfiguration gespeichert', 'success')
     } catch {
-      setMessage('Fehler beim Speichern')
+      showToast('Fehler beim Speichern', 'error')
     }
     setSaving(false)
   }
 
   const handleClearKey = async () => {
     setSaving(true)
-    setMessage('')
     try {
       await api.llmConfig.update({ ...config, apiKey: '', clearApiKey: true } as LlmConfigType & { clearApiKey: boolean })
       setKeyDirty(false)
       setConfig((c) => ({ ...c, apiKey: '', hasApiKey: false }))
-      setMessage('API-Key gelöscht')
+      showToast('API-Key gelöscht', 'success')
     } catch {
-      setMessage('Fehler beim Löschen')
+      showToast('Fehler beim Löschen', 'error')
     }
     setSaving(false)
   }
@@ -176,9 +174,9 @@ export default function LlmConfig(): JSX.Element {
   const handleIntervalSave = async () => {
     try {
       await api.fetch.setInterval(intervalVal)
-      setMessage('Intervall gespeichert')
+      showToast('Intervall gespeichert', 'success')
     } catch {
-      setMessage('Fehler beim Speichern')
+      showToast('Fehler beim Speichern', 'error')
     }
   }
 
@@ -262,10 +260,6 @@ export default function LlmConfig(): JSX.Element {
         </select>
         <button className="btn" onClick={handleIntervalSave}>Speichern</button>
       </div>
-
-      {message && (
-        <p style={{ fontSize: '0.85rem', marginTop: '0.75rem' }} className="msg">{message}</p>
-      )}
     </div>
   )
 }

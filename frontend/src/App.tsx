@@ -7,6 +7,7 @@ import TopicManager from './pages/TopicManager'
 import LlmConfig from './pages/LlmConfig'
 import SourceManager from './pages/SourceManager'
 import ErrorBoundary from './components/ErrorBoundary'
+import { ToastContainer } from './components/Toast'
 
 const POLL_INTERVAL_MS = 5000
 const APP_VERSION = 'v0.5'
@@ -23,6 +24,7 @@ export default function App() {
   const ageFilter = searchParams.get('age') || ''
   const keywordFilter = searchParams.get('keyword') || ''
   const keywordMode = (searchParams.get('kmode') || 'OR').toUpperCase() === 'AND' ? 'AND' : 'OR'
+  const savedOnly = searchParams.get('saved') === '1'
   const isDashboard = location.pathname === '/'
 
   useEffect(() => {
@@ -159,6 +161,20 @@ export default function App() {
                 }}
               >AND</button>
             </div>
+            <button
+              type="button"
+              className={`filter-saved-btn${savedOnly ? ' active' : ''}`}
+              aria-pressed={savedOnly}
+              onClick={() => {
+                const p = new URLSearchParams(searchParams.toString())
+                if (savedOnly) p.delete('saved')
+                else p.set('saved', '1')
+                setSearchParams(p, { replace: true })
+              }}
+              title="Nur gespeicherte Nachrichten anzeigen"
+            >
+              {savedOnly ? '★ Gespeichert' : '☆ Gespeichert'}
+            </button>
           </div>
         </div>
       )}
@@ -182,6 +198,7 @@ export default function App() {
           <span>· NewsCompacter {APP_VERSION}</span>
         </footer>
       </div>
+      <ToastContainer />
     </div>
   )
 }

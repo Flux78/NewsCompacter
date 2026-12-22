@@ -4,7 +4,7 @@ import NewsCard from '../components/NewsCard'
 import SpinnerButton from '../components/SpinnerButton'
 import LoadingState from '../components/LoadingState'
 import DashboardSidebar from '../components/DashboardSidebar'
-import { ToastContainer, showToast } from '../components/Toast'
+import { showToast } from '../components/Toast'
 import { useLoadOnMount } from '../useLoadOnMount'
 import { useNewsFiltering } from '../hooks/useNewsFiltering'
 import { useNewsGrouping, groupId } from '../hooks/useNewsGrouping'
@@ -30,8 +30,9 @@ export default function Dashboard(): JSX.Element {
   const ageFilter = searchParams.get('age')
   const keywordFilter = searchParams.get('keyword') || ''
   const keywordMode = (searchParams.get('kmode') || 'OR').toUpperCase() === 'AND' ? 'AND' : 'OR'
+  const savedOnly = searchParams.get('saved') === '1'
 
-  const { filtered: keywordFilteredNews } = useNewsFiltering(allNews, ageFilter, keywordFilter, keywordMode)
+  const { filtered: keywordFilteredNews } = useNewsFiltering(allNews, ageFilter, keywordFilter, keywordMode, savedOnly)
 
   const {
     importantTags,
@@ -117,13 +118,17 @@ export default function Dashboard(): JSX.Element {
       const parts: string[] = []
       if (res.fetched > 0) parts.push(`${res.fetched} Nachrichten geladen`)
       if (res.enriched > 0) parts.push(`${res.enriched} getaggt`)
-      setFetchMsg(parts.length > 0 ? parts.join(', ') + '.' : 'Keine neuen Nachrichten')
+      const msg = parts.length > 0 ? parts.join(', ') + '.' : 'Keine neuen Nachrichten'
+      setFetchMsg(msg)
+      showToast(msg, 'success')
       await reload()
     } catch (e: unknown) {
       const msg = e instanceof Error && e.message && !e.message.startsWith('<!DOCTYPE')
         ? e.message
         : 'Netzwerk- oder Serverfehler – ist das Backend erreichbar?'
-      setFetchMsg(`Fehler beim Abruf: ${msg}`)
+      const fullMsg = `Fehler beim Abruf: ${msg}`
+      setFetchMsg(fullMsg)
+      showToast(fullMsg, 'error')
     }
     setFetching(false)
   }
@@ -134,21 +139,28 @@ export default function Dashboard(): JSX.Element {
     try {
       const res = await api.fetch.enrich()
       if (res.attempted === 0) {
-        setFetchMsg('Keine Nachrichten mit fehlenden oder unvollständigen Tags gefunden.')
+        const msg = 'Keine Nachrichten mit fehlenden oder unvollständigen Tags gefunden.'
+        setFetchMsg(msg)
+        showToast(msg, 'info')
       } else if (res.enriched === res.attempted) {
-        setFetchMsg(`${res.enriched} Nachrichten ausreichend getaggt.`)
+        const msg = `${res.enriched} Nachrichten ausreichend getaggt.`
+        setFetchMsg(msg)
+        showToast(msg, 'success')
       } else {
-        setFetchMsg(
+        const msg =
           `Bei ${res.enriched} von ${res.attempted} Nachrichten konnten ausreichend Tags erzeugt werden. ` +
-          'Fehlende Tags können erneut versucht werden; LLM-Konfiguration und Serverprotokoll prüfen.',
-        )
+          'Fehlende Tags können erneut versucht werden; LLM-Konfiguration und Serverprotokoll prüfen.'
+        setFetchMsg(msg)
+        showToast(msg, 'info')
       }
       await reload()
     } catch (e: unknown) {
       const msg = e instanceof Error && e.message && !e.message.startsWith('<!DOCTYPE')
         ? e.message
         : 'Netzwerk- oder Serverfehler – ist das Backend erreichbar?'
-      setFetchMsg(`Fehler bei der Tag-Analyse: ${msg}`)
+      const fullMsg = `Fehler bei der Tag-Analyse: ${msg}`
+      setFetchMsg(fullMsg)
+      showToast(fullMsg, 'error')
     }
     setEnriching(false)
   }
@@ -158,7 +170,7 @@ export default function Dashboard(): JSX.Element {
       await api.news.update(id, { is_saved: saved })
       setAllNews((prev) => prev.map((item) => (item.id === id ? { ...item, isSaved: saved } : item)))
     } catch (e) {
-      showToast('Fehler beim Speichern')
+      showToast('Fehler beim Speichern', 'error')
       throw e
     }
   }
@@ -225,7 +237,7 @@ export default function Dashboard(): JSX.Element {
       <main className="dash-main">
         <div className="page-header">
           <h2>Nachrichten</h2>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="page-header-actions">
             <SpinnerButton className="btn btn-outline btn-sm" onClick={handleEnrich} loading={enriching}>
               Tag-Analyse
             </SpinnerButton>
@@ -243,7 +255,7 @@ export default function Dashboard(): JSX.Element {
           </div>
         )}
 
-        {fetchMsg && <p style={{ fontSize: '0.85rem', marginBottom: '0.75rem' }}>{fetchMsg}</p>}
+        {fetchMsg && <p className="dash-status-msg">{fetchMsg}</p>}
         {newsLoadError && (
           <div role="alert" className="empty-state">
             <p>Nachrichten konnten nicht geladen werden: {newsLoadError}</p>
@@ -257,9 +269,17 @@ export default function Dashboard(): JSX.Element {
           <LoadingState />
         ) : newsLoadError && allNews.length === 0 ? null : entries.length === 0 ? (
           <div className="empty-state">
-            <p>{keywordFilter ? 'Keine Nachrichten mit diesen Schlagworten.' : ageFilter ? 'Keine Nachrichten für diesen Zeitraum.' : 'Keine Nachrichten vorhanden.'}</p>
-            {!keywordFilter && !ageFilter && (
-              <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
+            <p>
+              {savedOnly
+                ? 'Keine gespeicherten Nachrichten gefunden.'
+                : keywordFilter
+                  ? 'Keine Nachrichten mit diesen Schlagworten.'
+                  : ageFilter
+                    ? 'Keine Nachrichten für diesen Zeitraum.'
+                    : 'Keine Nachrichten vorhanden.'}
+            </p>
+            {!savedOnly && !keywordFilter && !ageFilter && (
+              <p className="empty-state-hint">
                 Klicke auf "Jetzt aktualisieren" um die ersten Nachrichten zu laden.
               </p>
             )}
@@ -280,7 +300,18 @@ export default function Dashboard(): JSX.Element {
                     {filtered.length > visibleLimit && ` (${visibleLimit} von ${filtered.length})`}
                   </div>
                   {activeTopic && topics?.includes(activeTopic) && (
-                    <div className="group-subtitle">Thema: {activeTopic}</div>
+                    <div className="group-subtitle">
+                      <span>Thema: {activeTopic}</span>
+                      <button
+                        type="button"
+                        className="group-subtitle-clear"
+                        onClick={() => setActiveTopic(null)}
+                        title="Themenfilter zurücksetzen"
+                        aria-label="Themenfilter zurücksetzen"
+                      >
+                        ×
+                      </button>
+                    </div>
                   )}
                   {displayItems.map((item) => (
                     <NewsCard
@@ -305,7 +336,7 @@ export default function Dashboard(): JSX.Element {
                 : items
               return filtered.length > visibleLimit
             }) && (
-              <div style={{ textAlign: 'center', padding: '1rem' }}>
+              <div className="dash-load-more">
                 <button className="btn btn-outline" onClick={() => setVisibleLimit((n) => n + 50)}>
                   Mehr laden
                 </button>
@@ -314,8 +345,6 @@ export default function Dashboard(): JSX.Element {
           </>
         )}
       </main>
-
-      <ToastContainer />
     </div>
   )
 }

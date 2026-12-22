@@ -38,6 +38,8 @@
   --active-minus-bg: #f8d7da;
   --active-minus-text: #721c24;
   --banner-text: #ffffff;
+  --mark-bg: #fef08a;
+  --mark-text: #1f2937;
 }
 
 [data-theme="dark"] {
@@ -80,6 +82,8 @@
   --active-minus-bg: #b71c1c;
   --active-minus-text: #ffcdd2;
   --banner-text: #ffffff;
+  --mark-bg: #854d0e;
+  --mark-text: #fef9c3;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -215,7 +219,7 @@ nav a.active { color: var(--nav-link-hover); background: rgba(255,255,255,0.15);
 .dash-sidebar {
   flex: 0 0 180px;
   position: sticky;
-  top: 1rem;
+  top: 4.5rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -274,6 +278,11 @@ nav a.active { color: var(--nav-link-hover); background: rgba(255,255,255,0.15);
   .dash-sidebar-link { white-space: nowrap; }
   .dash-sidebar-sublist { display: inline-flex; flex-wrap: wrap; gap: 0.15rem; padding-left: 0.4rem; }
   .dash-sidebar-sublink { white-space: nowrap; font-size: 0.7rem; }
+  .topic-row { flex-wrap: wrap; }
+  .source-url { max-width: 100%; width: 100%; order: 3; }
+  .form-row { flex-direction: column; gap: 0; }
+  .filter-bar-row { flex-wrap: wrap; }
+  .news-meta { gap: 0.35rem; }
 }
 
 h2 { margin-bottom: 1rem; font-size: 1.3rem; }
@@ -380,6 +389,14 @@ label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.2
   border-left: 3px solid var(--accent);
 }
 
+[data-theme="dark"] .card-new {
+  border-left-color: var(--link);
+}
+
+[data-theme="dark"] .btn-outline {
+  border-color: #3d4f66;
+}
+
 .card-new.card-saved {
   border-left: 3px solid var(--save-color);
 }
@@ -404,6 +421,15 @@ label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.2
 .btn-save.saved { color: var(--save-color); }
 .news-header h3 { font-size: 0.95rem; font-weight: 600; }
 .news-title-img { position: relative; }
+.news-title-img.has-img { cursor: pointer; }
+.news-img-indicator {
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.75rem;
+  opacity: 0.6;
+  vertical-align: middle;
+}
+.news-title-img.has-img:hover .news-img-indicator { opacity: 1; }
 .news-img-popup {
   position: absolute;
   top: 1.6rem;
@@ -481,11 +507,45 @@ label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.2
   transition: background 0.15s, color 0.15s;
 }
 .filter-mode-btn.active {
-  background: var(--accent, #6c63ff);
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-text);
 }
 .filter-mode-btn:not(.active):hover {
-  background: var(--hover-bg, rgba(108, 99, 255, 0.1));
+  background: var(--overlay);
+}
+
+.filter-saved-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.filter-saved-btn:hover { background: var(--overlay); color: var(--text); }
+.filter-saved-btn.active {
+  background: var(--save-color);
+  border-color: var(--save-color);
+  color: #1f2937;
+}
+
+mark {
+  background: var(--mark-bg);
+  color: var(--mark-text);
+  padding: 0 0.12rem;
+  border-radius: 3px;
+}
+
+[id^="group-"] {
+  scroll-margin-top: 4.5rem;
 }
 
 .source-link {
@@ -514,18 +574,105 @@ label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.2
   border-bottom: 2px solid var(--border);
 }
 .group-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.8rem;
   color: var(--link);
   margin: -0.25rem 0 0.75rem;
   font-style: italic;
+}
+.group-subtitle-clear {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  line-height: 1;
+  padding: 0.15rem 0.4rem;
+  cursor: pointer;
+  font-style: normal;
+  transition: background 0.15s, color 0.15s;
+}
+.group-subtitle-clear:hover {
+  background: var(--overlay);
+  color: var(--text);
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
   margin-bottom: 1rem;
 }
+.page-header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.dash-status-msg { font-size: 0.85rem; margin-bottom: 0.75rem; color: var(--text-secondary); }
+.dash-load-more { text-align: center; padding: 1rem; }
+.empty-state-hint { font-size: 0.85rem; margin-top: 0.5rem; }
+
+.toast-container {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(360px, calc(100vw - 2rem));
+}
+.toast-item {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px var(--shadow);
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.toast-success {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: transparent;
+}
+.toast-error {
+  background: var(--error-bg);
+  color: var(--error-text);
+  border-color: transparent;
+}
+.toast-undo-btn {
+  font-size: 0.7rem;
+  padding: 0.15rem 0.4rem;
+}
+
+.source-actions { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+.source-suggest-card { margin-bottom: 0.75rem; }
+.source-suggest-title { font-size: 0.9rem; margin-bottom: 0.5rem; }
+.source-suggest-row { font-size: 0.85rem; }
+.source-suggest-name { flex: 1; font-weight: 600; }
+.source-suggest-url {
+  flex: 2;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-url {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-tag { margin: 0; font-size: 0.7rem; }
+.source-form-row-end { align-items: end; }
+.source-type-select { margin-bottom: 0; }
 .page-header h2 { margin-bottom: 0; letter-spacing: -0.025em; }
 
 .llm-warning {

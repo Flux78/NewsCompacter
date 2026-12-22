@@ -52,12 +52,15 @@ export default function NewsCard({ item, isNew, keywordFilter, onTagImportant, o
     <div className={`card${saved ? ' card-saved' : ''}${isNew && !saved ? ' card-new' : ''}`}>
       <div className="news-header">
         <h3
-          className="news-title-img"
+          className={`news-title-img${item.imageUrl ? ' has-img' : ''}`}
           onMouseEnter={() => item.imageUrl && setShowImg(true)}
           onMouseLeave={() => setShowImg(false)}
           onClick={() => item.imageUrl && setShowImg(!showImg)}
         >
           {highlightText(item.title, highlightKeywords)}
+          {item.imageUrl && (
+            <span className="news-img-indicator" title="Bildvorschau verfügbar" aria-hidden="true">🖼</span>
+          )}
           {showImg && item.imageUrl && (
             <span className="news-img-popup">
               <img src={item.imageUrl} alt="" loading="lazy" />
