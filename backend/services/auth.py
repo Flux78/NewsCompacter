@@ -1,3 +1,4 @@
+import hmac
 import os
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
@@ -12,7 +13,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if request.url.path.startswith("/api/"):
             auth = request.headers.get("Authorization", "")
             expected = f"Bearer {api_key}"
-            if auth != expected:
+            if not hmac.compare_digest(auth, expected):
                 return JSONResponse({"detail": "Unauthorized"}, status_code=401)
 
         return await call_next(request)

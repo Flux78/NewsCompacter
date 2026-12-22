@@ -1,5 +1,3 @@
-import { groupId, type OTHER_GROUP as OtherGroupType } from '../hooks/useNewsGrouping'
-
 interface DashboardSidebarProps {
   entries: [string, unknown[]][]
   groupTopicMap: Map<string, string[]>

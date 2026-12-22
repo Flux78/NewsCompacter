@@ -11,7 +11,8 @@
 - **News-Quellen**: Konfigurierbare RSS-Feeds + Google News
 - **Sicherheit**: API-Key-Verschlüsselung (Fernet), Auth-Middleware (opt-in per `NC_API_KEY`), Rate Limiting, Prompt-Injection-Schutz
 - **Migrations-System**: Schema-Version-Tabelle mit versionierten Migrationen
-- **Tests**: pytest (Backend), 18 Unit-Tests
+- **Tests**: pytest (Backend), 18 Unit-Tests + `tests/test_db_integrity.py` (stdlib `unittest`, prüft echte SQLite-DB inkl. `PRAGMA foreign_keys=ON` und Async-Relationen)
+- **Qualitätssicherung**: Dateiübergreifende Invarianten und Pflicht-Prüfungen sind in [`AGENTS.md`](AGENTS.md) dokumentiert
 
 ## 2. Seiten / Bereiche
 
@@ -19,7 +20,7 @@
 - Linke Sidebar: Kapitel-Übersicht (wichtige Themengebiete + "Allgemein")
 - News werden **intelligent gruppiert**: Eine Nachricht erscheint unter einem Thema, wenn
   - ein LLM-generierter **Tag**, der **Titel**, die **Summary** oder der **Content** das Thema als ganzes Wort (Word-Boundary-Regex) enthält
-  - Alle vier Felder prüfen einheitlich mit `\b`-Word-Boundary → kein False-Positive (z.B. "Politik" matcht nicht "Politiker")
+  - Alle vier Felder prüfen einheitlich mit Unicode-Wortgrenzen (`(?<![\p{L}\p{N}])...(?![\p{L}\p{N}])`) → kein False-Positive (z.B. "Politik" matcht nicht "Politiker") und korrekte Behandlung von Umlauten (`ä`, `ö`, `ü`, `ß`)
 - **Score-basierte Sortierung** innerhalb jeder Gruppe:
   - Score = (Anzahl `important`-Tags) − (Anzahl `unimportant`-Tags)
   - Höherer Score → weiter oben

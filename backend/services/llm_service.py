@@ -19,6 +19,7 @@ LLM_TIMEOUT = 60
 MAX_TAGS_PER_ARTICLE = 6
 MIN_TAGS_PER_ARTICLE = 3
 DEDUP_LIMIT = 100
+DEDUP_BATCH_SIZE = 40
 MAX_PROMPT_CONTENT = 3000
 MAX_TITLE_LENGTH = 300
 MAX_DEDUP_EXCERPT = 500
@@ -190,6 +191,58 @@ async def generate_summary(db: AsyncSession, news: News, lang: str = "ORIG") -> 
     )
 
 
+def _parse_tags_and_summary_response(response: str) -> tuple[list[str], str | None]:
+    payload = _parse_json_response(response)
+    if not isinstance(payload, dict):
+        raise ValueError("expected a JSON object with tags and summary")
+    raw_tags = payload.get("tags")
+    if not isinstance(raw_tags, list):
+        raise ValueError("expected tags to be a JSON array")
+    tags: list[str] = []
+    seen: set[str] = set()
+    for value in raw_tags:
+        if not isinstance(value, str):
+            continue
+        tag = " ".join(value.split())[:100]
+        key = tag.casefold()
+        if tag and key not in seen:
+            tags.append(tag)
+            seen.add(key)
+        if len(tags) == MAX_TAGS_PER_ARTICLE:
+            break
+    raw_summary = payload.get("summary")
+    summary = raw_summary.strip() if isinstance(raw_summary, str) and raw_summary.strip() else None
+    return tags, summary
+
+
+async def generate_tags_and_summary(
+    db: AsyncSession, news: News, lang: str = "ORIG"
+) -> tuple[list[str], str | None]:
+    title = _sanitize(news.title)[:MAX_TITLE_LENGTH]
+    content = _sanitize(news.content)
+    prompt = (
+        "Analyze the following news article and return a JSON object with two keys:\n"
+        '- "tags": array of 5-6 fine-grained tags (named entities, topics, events, categories)\n'
+        '- "summary": concise 1-2 sentence summary\n'
+        "Respond ONLY with valid JSON, no markdown or extra text.\n\n"
+        f"Title: {title}\nContent: {content}"
+    )
+    result = await _call_llm(
+        db,
+        "You extract detailed tags and summarize news articles concisely. When the output language "
+        "is ORIG, write in the same language as the source article and do not translate it.",
+        prompt,
+        lang,
+    )
+    if not result:
+        return [], None
+    try:
+        return _parse_tags_and_summary_response(result)
+    except (json.JSONDecodeError, TypeError, ValueError) as e:
+        logger.warning("Invalid combined tag/summary response for news item %s: %s", news.id, e)
+        return [], None
+
+
 async def _generate_consolidated_summary(
     db: AsyncSession, primary: News, duplicates: list[News], lang: str = "ORIG"
 ) -> str | None:
@@ -250,6 +303,13 @@ def _parse_duplicate_groups(response: str, article_count: int) -> list[list[int]
 async def deduplicate_articles(db: AsyncSession, news_list: List[News]) -> List[List[News]]:
     if len(news_list) < 2:
         return [[n] for n in news_list]
+
+    if len(news_list) > DEDUP_BATCH_SIZE:
+        combined: List[List[News]] = []
+        for start in range(0, len(news_list), DEDUP_BATCH_SIZE):
+            batch = news_list[start:start + DEDUP_BATCH_SIZE]
+            combined.extend(await deduplicate_articles(db, batch))
+        return combined
 
     articles_text = "\n\n".join(
         f"Article {index} (source: {article.source or 'unknown'}, "
@@ -325,7 +385,14 @@ async def enrich_news_with_llm(db: AsyncSession, news_list: List[News]) -> int:
         logger.info("enrich_news_with_llm: starting enrichment for %d items", len(news_list))
 
         for news_item in news_list:
-            tags = await generate_tags(db, news_item, lang)
+            combined_summary: str | None = None
+            if not news_item.summary:
+                tags, combined_summary = await generate_tags_and_summary(db, news_item, lang)
+                if not tags and not combined_summary:
+                    tags = await generate_tags(db, news_item, lang)
+            else:
+                tags = await generate_tags(db, news_item, lang)
+
             existing_names: set[str] = set()
             if tags:
                 existing_result = await db.execute(
@@ -351,7 +418,7 @@ async def enrich_news_with_llm(db: AsyncSession, news_list: List[News]) -> int:
                 logger.warning("No tags generated for news item %s; it will remain eligible for retry", news_item.id)
 
             if not news_item.summary:
-                summary = await generate_summary(db, news_item, lang)
+                summary = combined_summary or await generate_summary(db, news_item, lang)
                 if summary:
                     news_item.summary = summary
                     await db.commit()

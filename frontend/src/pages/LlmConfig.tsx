@@ -71,7 +71,7 @@ export default function LlmConfig(): JSX.Element {
   const [message, setMessage] = useState('')
   const [intervalVal, setIntervalVal] = useState<number | null>(null)
 
-  const { loading, reload } = useLoadOnMount(async () => {
+  const { loading } = useLoadOnMount(async () => {
     const [cfg, intv] = await Promise.all([
       api.llmConfig.get().catch(() => null),
       api.fetch.getInterval().catch(() => ({ minutes: null })),
@@ -109,19 +109,30 @@ export default function LlmConfig(): JSX.Element {
     }
 
     const currentKey = keyDirty ? config.apiKey : undefined
+    let cancelled = false
 
-    setModelsLoading(true)
-    api.llmConfig.models(preset.baseUrl, currentKey)
-      .then((res) => {
-        const fetched: ModelOption[] = (res.models || [])
-          .filter((m) => m.id)
-          .map((m) => ({ id: m.id, label: m.id, free: false }))
-        setDynamicModels(fetched.length > 0 ? fetched : null)
-      })
-      .catch(() => {
-        setDynamicModels(null)
-      })
-      .finally(() => setModelsLoading(false))
+    const timer = setTimeout(() => {
+      setModelsLoading(true)
+      api.llmConfig.models(preset.baseUrl, currentKey)
+        .then((res) => {
+          if (cancelled) return
+          const fetched: ModelOption[] = (res.models || [])
+            .filter((m) => m.id)
+            .map((m) => ({ id: m.id, label: m.id, free: false }))
+          setDynamicModels(fetched.length > 0 ? fetched : null)
+        })
+        .catch(() => {
+          if (!cancelled) setDynamicModels(null)
+        })
+        .finally(() => {
+          if (!cancelled) setModelsLoading(false)
+        })
+    }, 400)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [presetId, keyDirty, config.apiKey])
 
   const activeModels = useMemo(() => {
@@ -134,11 +145,11 @@ export default function LlmConfig(): JSX.Element {
     setSaving(true)
     setMessage('')
     try {
-      const payload: LlmConfigType & { clearApiKey?: boolean } = { ...config }
+      const payload: Partial<LlmConfigType> & { clearApiKey?: boolean } = { ...config }
       if (!keyDirty) {
         delete payload.apiKey
       }
-      await api.llmConfig.update(payload)
+      await api.llmConfig.update(payload as LlmConfigType & { clearApiKey?: boolean })
       setKeyDirty(false)
       setConfig((c) => ({ ...c, apiKey: '', hasApiKey: !payload.clearApiKey && (c.hasApiKey || keyDirty) }))
       setMessage('Gespeichert')

@@ -2,6 +2,7 @@
 backend/*.db
 backend/*.db-journal
 backend/*.db-wal
+backend/*.db-shm
 
 # Python
 backend/venv/
@@ -12,6 +13,7 @@ __pycache__/
 # Node
 frontend/node_modules/
 frontend/dist/
+.vite/
 
 # Umgebungsvariablen
 .env

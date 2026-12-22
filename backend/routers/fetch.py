@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/fetch", tags=["fetch"])
 
 _last_fetch: float = 0.0
-_fetch_lock = asyncio.Lock()
 FETCH_COOLDOWN = 60
 
 
@@ -29,10 +28,10 @@ class IntervalUpdate(BaseModel):
 @router.post("/now")
 async def fetch_now(db: AsyncSession = Depends(get_db)):
     global _last_fetch
-    if _fetch_lock.locked():
+    if status.fetch_lock.locked():
         raise HTTPException(409, "Ein Nachrichtenabruf läuft bereits")
 
-    async with _fetch_lock:
+    async with status.fetch_lock:
         now = time.monotonic()
         remaining = FETCH_COOLDOWN - (now - _last_fetch)
         if remaining > 0:

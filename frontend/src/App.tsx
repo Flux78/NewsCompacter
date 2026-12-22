@@ -6,9 +6,10 @@ import Dashboard from './pages/Dashboard'
 import TopicManager from './pages/TopicManager'
 import LlmConfig from './pages/LlmConfig'
 import SourceManager from './pages/SourceManager'
+import ErrorBoundary from './components/ErrorBoundary'
 
 const POLL_INTERVAL_MS = 5000
-const APP_VERSION = 'v0.4'
+const APP_VERSION = 'v0.5'
 
 export default function App() {
   const { theme, toggle } = useTheme()
@@ -92,7 +93,10 @@ export default function App() {
             value={ageFilter}
             onChange={(e) => {
               const v = e.target.value
-              setSearchParams(v ? { age: v } : {}, { replace: true })
+              const params = new URLSearchParams(searchParams.toString())
+              if (v) params.set('age', v)
+              else params.delete('age')
+              setSearchParams(params, { replace: true })
               setMenuOpen(false)
             }}
           >
@@ -160,12 +164,14 @@ export default function App() {
       )}
 
       <div className="app-content">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/topics" element={<TopicManager />} />
-          <Route path="/llm-config" element={<LlmConfig />} />
-          <Route path="/sources" element={<SourceManager />} />
-        </Routes>
+        <ErrorBoundary>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/topics" element={<TopicManager />} />
+            <Route path="/llm-config" element={<LlmConfig />} />
+            <Route path="/sources" element={<SourceManager />} />
+          </Routes>
+        </ErrorBoundary>
 
         <footer className="footer">
           <span>Powered by</span>

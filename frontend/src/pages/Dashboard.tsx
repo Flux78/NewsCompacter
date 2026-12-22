@@ -156,8 +156,10 @@ export default function Dashboard(): JSX.Element {
   const handleSaveToggle = async (id: number, saved: boolean) => {
     try {
       await api.news.update(id, { is_saved: saved })
-    } catch {
+      setAllNews((prev) => prev.map((item) => (item.id === id ? { ...item, isSaved: saved } : item)))
+    } catch (e) {
       showToast('Fehler beim Speichern')
+      throw e
     }
   }
 
@@ -296,7 +298,13 @@ export default function Dashboard(): JSX.Element {
                 </div>
               )
             })}
-            {entries.some(([, items]) => items.length > visibleLimit) && (
+            {entries.some(([group, items]) => {
+              const gTopics = groupTopicMap.get(group)
+              const filtered = activeTopic && gTopics?.includes(activeTopic)
+                ? items.filter((item) => itemMatchesTopic(item, activeTopic.toLowerCase()))
+                : items
+              return filtered.length > visibleLimit
+            }) && (
               <div style={{ textAlign: 'center', padding: '1rem' }}>
                 <button className="btn btn-outline" onClick={() => setVisibleLimit((n) => n + 50)}>
                   Mehr laden

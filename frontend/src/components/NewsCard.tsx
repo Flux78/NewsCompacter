@@ -11,12 +11,7 @@ function highlightText(text: string, keywords: string[]): ReactNode {
   const escaped = keywords.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   const pattern = new RegExp(`(${escaped.join('|')})`, 'gi')
   const parts = text.split(pattern)
-  return parts.map((part, i) => {
-    if (part && pattern.test(part)) {
-      return <mark key={i}>{part}</mark>
-    }
-    return part
-  })
+  return parts.map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part))
 }
 
 interface NewsCardProps {
@@ -27,7 +22,7 @@ interface NewsCardProps {
   onTagUnimportant?: (tag: string) => void
   importantTags?: Set<string>
   unimportantTags?: Set<string>
-  onSaveToggle?: (id: number, saved: boolean) => void
+  onSaveToggle?: (id: number, saved: boolean) => Promise<void> | void
 }
 
 export default function NewsCard({ item, isNew, keywordFilter, onTagImportant, onTagUnimportant, importantTags, unimportantTags, onSaveToggle }: NewsCardProps) {
@@ -75,7 +70,7 @@ export default function NewsCard({ item, isNew, keywordFilter, onTagImportant, o
             const next = !saved
             setSaved(next)
             try {
-              onSaveToggle?.(item.id, next)
+              await onSaveToggle?.(item.id, next)
             } catch {
               setSaved(!next)
             }
@@ -121,7 +116,7 @@ export default function NewsCard({ item, isNew, keywordFilter, onTagImportant, o
         })}
 
         <span className={`news-time${isNew ? ' news-time-new' : ''}`}>
-          {new Date(item.fetchedAt).toLocaleDateString(LOCALE, {
+          {new Date(item.publishedAt ?? item.fetchedAt).toLocaleDateString(LOCALE, {
             day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
           })}
         </span>
